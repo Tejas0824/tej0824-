@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Lost &amp; Found Detective</string>
+    <string name="tagline">AI-Powered Campus Recovery Intelligence</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_radar">Radar</string>
+    <string name="nav_matches">Matches</string>
+    <string name="nav_alerts">Alerts</string>
+    <string name="nav_profile">Profile</string>
+    <string name="report_lost_cta">Report Lost</string>
+    <string name="report_found_cta">Report Found</string>
+    <string name="run_ai_scan">Run AI Match Scan</string>
+    <string name="analyze_photo_ai">Analyze Photo with Vision AI</string>
+    <string name="submit_report">Submit Report</string>
+    <string name="verify_ownership">Verify Ownership</string>
+    <string name="schedule_handoff">Schedule Safe Handoff</string>
+    <string name="confirm_recovered">Confirm Item Recovered</string>
+    <string name="sign_out">Sign Out</string>
+</resources>

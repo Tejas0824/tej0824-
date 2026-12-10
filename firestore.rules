@@ -1,0 +1,310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1 / Global Safety Net: Default-deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(arr, maxItems) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- Entity Validation Helpers (Anti-Update-Gap) ---
+
+    function isValidUserProfile(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.displayName, 1, 80) &&
+             (!('email' in data) || data.email == null || isBoundedString(data.email, 3, 160)) &&
+             (!('campusAffiliation' in data) || data.campusAffiliation == null || isBoundedString(data.campusAffiliation, 0, 100)) &&
+             data.reportsCount is int && data.reportsCount >= 0 && data.reportsCount <= 10000 &&
+             data.recoveriesCount is int && data.recoveriesCount >= 0 && data.recoveriesCount <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserNotification(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+             isBoundedString(data.title, 1, 120) &&
+             isBoundedString(data.body, 1, 500) &&
+             data.alertType in ['MATCH_FOUND', 'VERIFICATION_UPDATE', 'HANDOFF_UPDATE', 'SYSTEM'] &&
+             (!('relatedCaseId' in data) || data.relatedCaseId == null || isBoundedString(data.relatedCaseId, 0, 128)) &&
+             data.seen is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCampusReport(data) {
+      return isBoundedString(data.reporterUid, 1, 128) &&
+             isBoundedString(data.reporterAlias, 1, 60) &&
+             data.reportType in ['LOST', 'FOUND'] &&
+             isBoundedString(data.title, 2, 120) &&
+             isBoundedString(data.description, 4, 1500) &&
+             data.category in ['ID_CARD', 'ELECTRONICS', 'WALLET', 'BOOKS', 'ACCESSORIES', 'KEYS', 'BAG', 'OTHER'] &&
+             isBoundedString(data.primaryColor, 1, 50) &&
+             (!('secondaryColors' in data) || data.secondaryColors == null || isBoundedString(data.secondaryColors, 0, 80)) &&
+             (!('distinctiveMarks' in data) || data.distinctiveMarks == null || isBoundedString(data.distinctiveMarks, 0, 500)) &&
+             isBoundedString(data.campusLocation, 2, 140) &&
+             isBoundedString(data.buildingZone, 1, 80) &&
+             isBoundedString(data.eventTimeLabel, 1, 80) &&
+             (!('aiVisualSummary' in data) || data.aiVisualSummary == null || isBoundedString(data.aiVisualSummary, 0, 1000)) &&
+             isBoundedStringList(data.aiTags, 10) &&
+             (!('thumbnailBase64' in data) || data.thumbnailBase64 == null || isBoundedString(data.thumbnailBase64, 0, 180000)) &&
+             data.status in ['OPEN', 'MATCHED', 'RECOVERED'] &&
+             data.visibility == 'CAMPUS' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMatchCase(data) {
+      return isBoundedString(data.createdByUid, 1, 128) &&
+             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 2 &&
+             data.participantUids[0] is string &&
+             isValidId(data.lostReportId) &&
+             isValidId(data.foundReportId) &&
+             isBoundedString(data.lostItemTitle, 1, 120) &&
+             isBoundedString(data.foundItemTitle, 1, 120) &&
+             isBoundedString(data.lostLocation, 1, 140) &&
+             isBoundedString(data.foundLocation, 1, 140) &&
+             data.category in ['ID_CARD', 'ELECTRONICS', 'WALLET', 'BOOKS', 'ACCESSORIES', 'KEYS', 'BAG', 'OTHER'] &&
+             data.confidenceScore is int && data.confidenceScore >= 0 && data.confidenceScore <= 100 &&
+             isBoundedString(data.aiMatchReasoning, 1, 1200) &&
+             isBoundedStringList(data.matchedAttributes, 10) &&
+             isBoundedStringList(data.verificationQuestions, 5) &&
+             isBoundedStringList(data.verificationAnswers, 5) &&
+             data.verificationVerdict in ['PENDING', 'VERIFIED', 'NEEDS_REVIEW', 'REJECTED'] &&
+             data.verificationAiScore is int && data.verificationAiScore >= 0 && data.verificationAiScore <= 100 &&
+             isBoundedString(data.verificationAiFeedback, 0, 1200) &&
+             data.status in ['POTENTIAL_MATCH', 'VERIFICATION_PENDING', 'VERIFIED_OWNERSHIP', 'HANDOFF_SCHEDULED', 'RECOVERED', 'DISMISSED'] &&
+             isBoundedString(data.handoffLocation, 0, 200) &&
+             isBoundedString(data.handoffTimeSlot, 0, 100) &&
+             isBoundedString(data.handoffCode, 0, 32) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRecoveryMessage(data) {
+      return isBoundedString(data.senderUid, 1, 128) &&
+             isBoundedString(data.senderAlias, 1, 60) &&
+             data.senderRole in ['STUDENT', 'AI_AGENT'] &&
+             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 2 &&
+             data.participantUids[0] is string &&
+             isBoundedString(data.text, 1, 1200) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- Collection 1: Private User Profiles (PII Isolated) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'reportsCount', 'recoveriesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'campusAffiliation', 'reportsCount', 'recoveriesCount', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'campusAffiliation', 'reportsCount', 'recoveriesCount', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Subcollection 1a: Private User Notifications (Wildcard Isolated) ---
+      match /notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(notificationId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'body', 'alertType', 'seen', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'body', 'alertType', 'relatedCaseId', 'seen', 'createdAt']) &&
+                         isValidUserNotification(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(notificationId) &&
+                         isValidUserNotification(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['seen']);
+
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+    }
+
+    // --- Collection 2: Campus Lost & Found Reports (No PII) ---
+    match /campus_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+                    (existing().reporterUid == request.auth.uid || existing().visibility == 'CAMPUS');
+      allow list: if isSignedIn() &&
+                     (existing().reporterUid == request.auth.uid || existing().visibility == 'CAMPUS');
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll([
+                         'reporterUid', 'reporterAlias', 'reportType', 'title', 'description',
+                         'category', 'primaryColor', 'campusLocation', 'buildingZone',
+                         'eventTimeLabel', 'aiTags', 'status', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'reporterUid', 'reporterAlias', 'reportType', 'title', 'description',
+                         'category', 'primaryColor', 'secondaryColors', 'distinctiveMarks',
+                         'campusLocation', 'buildingZone', 'eventTimeLabel', 'aiVisualSummary',
+                         'aiTags', 'thumbnailBase64', 'status', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCampusReport(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidCampusReport(incoming()) &&
+                       existing().reporterUid == request.auth.uid &&
+                       existing().status != 'RECOVERED' &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().reportType == existing().reportType &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Owner edits report details
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'description', 'category', 'primaryColor', 'secondaryColors',
+                           'distinctiveMarks', 'campusLocation', 'buildingZone', 'eventTimeLabel',
+                           'aiVisualSummary', 'aiTags', 'updatedAt'
+                         ]) ||
+                         // Action 2: Owner updates report lifecycle status
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       existing().reporterUid == request.auth.uid;
+    }
+
+    // --- Collection 3: AI Match Cases & Ownership Verification ---
+    match /match_cases/{caseId} {
+      allow get: if isSignedIn() && isValidId(caseId) &&
+                    request.auth.uid in existing().participantUids;
+      allow list: if isSignedIn() &&
+                     request.auth.uid in existing().participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(caseId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       request.auth.uid in incoming().participantUids &&
+                       incoming().status == 'POTENTIAL_MATCH' &&
+                       incoming().verificationVerdict == 'PENDING' &&
+                       incoming().keys().hasAll([
+                         'createdByUid', 'participantUids', 'lostReportId', 'foundReportId',
+                         'lostItemTitle', 'foundItemTitle', 'lostLocation', 'foundLocation',
+                         'category', 'confidenceScore', 'aiMatchReasoning', 'matchedAttributes',
+                         'verificationQuestions', 'verificationAnswers', 'verificationVerdict',
+                         'verificationAiScore', 'verificationAiFeedback', 'status',
+                         'handoffLocation', 'handoffTimeSlot', 'handoffCode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'createdByUid', 'participantUids', 'lostReportId', 'foundReportId',
+                         'lostItemTitle', 'foundItemTitle', 'lostLocation', 'foundLocation',
+                         'category', 'confidenceScore', 'aiMatchReasoning', 'matchedAttributes',
+                         'verificationQuestions', 'verificationAnswers', 'verificationVerdict',
+                         'verificationAiScore', 'verificationAiFeedback', 'status',
+                         'handoffLocation', 'handoffTimeSlot', 'handoffCode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMatchCase(incoming()) &&
+                       exists(/databases/$(database)/documents/campus_reports/$(incoming().lostReportId)) &&
+                       exists(/databases/$(database)/documents/campus_reports/$(incoming().foundReportId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(caseId) &&
+                       isValidMatchCase(incoming()) &&
+                       request.auth.uid in existing().participantUids &&
+                       !(existing().status in ['RECOVERED', 'DISMISSED']) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().lostReportId == existing().lostReportId &&
+                       incoming().foundReportId == existing().foundReportId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Submit & evaluate ownership verification answers
+                         (
+                           incoming().status in ['VERIFICATION_PENDING', 'VERIFIED_OWNERSHIP'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'verificationAnswers', 'verificationVerdict', 'verificationAiScore',
+                             'verificationAiFeedback', 'status', 'handoffCode', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Schedule safe campus handoff
+                         (
+                           incoming().status == 'HANDOFF_SCHEDULED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'handoffLocation', 'handoffTimeSlot', 'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Confirm recovery completion or dismiss match
+                         (
+                           incoming().status in ['RECOVERED', 'DISMISSED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(caseId) &&
+                       existing().createdByUid == request.auth.uid;
+
+      // --- Subcollection 3a: Recovery Coordination Messages ---
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(caseId) && isValidId(messageId) &&
+                      request.auth.uid in existing().participantUids;
+        allow list: if isSignedIn() &&
+                       request.auth.uid in existing().participantUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(caseId) &&
+                         isValidId(messageId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         request.auth.uid in incoming().participantUids &&
+                         incoming().keys().hasAll(['senderUid', 'senderAlias', 'senderRole', 'participantUids', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderUid', 'senderAlias', 'senderRole', 'participantUids', 'text', 'createdAt']) &&
+                         isValidRecoveryMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/match_cases/$(caseId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/match_cases/$(caseId)).data.participantUids;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

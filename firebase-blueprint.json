@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student profile stored strictly under the user's own document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID" },
+        "displayName": { "type": "string", "description": "Student display name" },
+        "email": { "type": "string", "description": "Private Google account email (owner-only)" },
+        "campusAffiliation": { "type": "string", "description": "Optional department or residence hall" },
+        "reportsCount": { "type": "integer", "description": "Total lost/found reports submitted" },
+        "recoveriesCount": { "type": "integer", "description": "Total verified item recoveries" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": ["userId", "displayName", "reportsCount", "recoveriesCount", "createdAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Per-user real-time alert for AI match discoveries, ownership checks, and recovery milestones.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Recipient Firebase Auth UID" },
+        "title": { "type": "string", "description": "Short notification headline" },
+        "body": { "type": "string", "description": "Detailed alert message" },
+        "alertType": { "type": "string", "enum": ["MATCH_FOUND", "VERIFICATION_UPDATE", "HANDOFF_UPDATE", "SYSTEM"], "description": "Category of notification" },
+        "relatedCaseId": { "type": "string", "description": "Optional match case ID to jump directly into" },
+        "seen": { "type": "boolean", "description": "Whether the student has read the notification" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": ["userId", "title", "body", "alertType", "seen", "createdAt"]
+    },
+    "CampusReport": {
+      "title": "CampusReport",
+      "description": "Public campus lost or found item submission containing no personal PII.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "description": "Firebase Auth UID of the submitting student" },
+        "reporterAlias": { "type": "string", "description": "Non-PII display alias or first name" },
+        "reportType": { "type": "string", "enum": ["LOST", "FOUND"], "description": "Whether the item was lost or found" },
+        "title": { "type": "string", "description": "Short item title" },
+        "description": { "type": "string", "description": "Detailed item description" },
+        "category": { "type": "string", "enum": ["ID_CARD", "ELECTRONICS", "WALLET", "BOOKS", "ACCESSORIES", "KEYS", "BAG", "OTHER"], "description": "Item category" },
+        "primaryColor": { "type": "string", "description": "Dominant physical color" },
+        "secondaryColors": { "type": "string", "description": "Optional accent or secondary colors" },
+        "distinctiveMarks": { "type": "string", "description": "Scratches, stickers, engravings, or unique traits" },
+        "campusLocation": { "type": "string", "description": "Specific campus location or room" },
+        "buildingZone": { "type": "string", "description": "Campus zone or building cluster" },
+        "eventTimeLabel": { "type": "string", "description": "Human-readable time when item was lost or found" },
+        "aiVisualSummary": { "type": "string", "description": "Gemini Vision AI extracted structural summary" },
+        "aiTags": { "type": "array", "description": "Up to 10 AI-extracted keywords for matching" },
+        "thumbnailBase64": { "type": "string", "description": "Optional compressed JPEG preview encoded as base64" },
+        "status": { "type": "string", "enum": ["OPEN", "MATCHED", "RECOVERED"], "description": "Lifecycle status of the item report" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"], "description": "Campus-wide matching visibility scope" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": ["reporterUid", "reporterAlias", "reportType", "title", "description", "category", "primaryColor", "campusLocation", "buildingZone", "eventTimeLabel", "aiTags", "status", "visibility", "createdAt", "updatedAt"]
+    },
+    "MatchCase": {
+      "title": "MatchCase",
+      "description": "AI-discovered potential match between a lost report and a found report with ownership verification and recovery handoff state.",
+      "type": "object",
+      "properties": {
+        "createdByUid": { "type": "string", "description": "UID of the user whose AI scan created the match case" },
+        "participantUids": { "type": "array", "description": "1 to 2 UIDs of the lost and found item reporters" },
+        "lostReportId": { "type": "string", "description": "Document ID of the lost CampusReport" },
+        "foundReportId": { "type": "string", "description": "Document ID of the found CampusReport" },
+        "lostItemTitle": { "type": "string", "description": "Snapshot title of the lost item" },
+        "foundItemTitle": { "type": "string", "description": "Snapshot title of the found item" },
+        "lostLocation": { "type": "string", "description": "Location of the lost item" },
+        "foundLocation": { "type": "string", "description": "Location of the found item" },
+        "category": { "type": "string", "description": "Item category" },
+        "confidenceScore": { "type": "integer", "description": "AI match confidence score 0..100" },
+        "aiMatchReasoning": { "type": "string", "description": "Gemini Detective rationale for the match" },
+        "matchedAttributes": { "type": "array", "description": "List of matching physical/contextual traits" },
+        "verificationQuestions": { "type": "array", "description": "AI-generated ownership verification questions" },
+        "verificationAnswers": { "type": "array", "description": "Claimant submitted verification answers" },
+        "verificationVerdict": { "type": "string", "enum": ["PENDING", "VERIFIED", "NEEDS_REVIEW", "REJECTED"], "description": "AI ownership judge verdict" },
+        "verificationAiScore": { "type": "integer", "description": "AI verification score 0..100" },
+        "verificationAiFeedback": { "type": "string", "description": "AI explanation of ownership verification outcome" },
+        "status": { "type": "string", "enum": ["POTENTIAL_MATCH", "VERIFICATION_PENDING", "VERIFIED_OWNERSHIP", "HANDOFF_SCHEDULED", "RECOVERED", "DISMISSED"], "description": "Recovery case workflow status" },
+        "handoffLocation": { "type": "string", "description": "Agreed safe campus meetup point" },
+        "handoffTimeSlot": { "type": "string", "description": "Agreed meetup time window" },
+        "handoffCode": { "type": "string", "description": "Generated recovery pin code upon ownership verification" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": ["createdByUid", "participantUids", "lostReportId", "foundReportId", "lostItemTitle", "foundItemTitle", "lostLocation", "foundLocation", "category", "confidenceScore", "aiMatchReasoning", "matchedAttributes", "verificationQuestions", "verificationAnswers", "verificationVerdict", "verificationAiScore", "verificationAiFeedback", "status", "handoffLocation", "handoffTimeSlot", "handoffCode", "createdAt", "updatedAt"]
+    },
+    "RecoveryMessage": {
+      "title": "RecoveryMessage",
+      "description": "Coordination message inside a verified or active match case thread.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "description": "UID of the message author" },
+        "senderAlias": { "type": "string", "description": "Non-PII sender alias or AI Recovery Coordinator label" },
+        "senderRole": { "type": "string", "enum": ["STUDENT", "AI_AGENT"], "description": "Whether message was authored by a participant or generated by the AI Recovery Coordinator" },
+        "participantUids": { "type": "array", "description": "Denormalized participant UIDs from parent MatchCase for flat rule evaluation" },
+        "text": { "type": "string", "description": "Message content" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": ["senderUid", "senderAlias", "senderRole", "participantUids", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated student profile and personal recovery metrics."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Real-time notifications scoped strictly to the owning student."
+    },
+    "/campus_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CampusReport" },
+      "description": "Campus-wide lost and found item submissions without PII."
+    },
+    "/match_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/MatchCase" },
+      "description": "Participant-isolated AI match investigations, ownership verification, and handoff tracking."
+    },
+    "/match_cases/{caseId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RecoveryMessage" },
+      "description": "Participant-isolated recovery coordination chat thread."
+    }
+  }
+}
